@@ -7,18 +7,18 @@ export default function DashboardView({ summary, fixedExpenses, expenses, active
   const recentPurchases = (expenses || []).slice(0, 5);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
       {/* Left Panel (1/3) */}
       <div
-        className="lg:col-span-4 p-6 text-white rounded-[24px] flex flex-col justify-between space-y-8 shadow-[0_10px_30px_rgba(15,23,42,0.12)]"
+        className="lg:col-span-4 min-w-0 p-5 sm:p-6 text-white rounded-[24px] flex flex-col justify-between space-y-6 sm:space-y-8 shadow-[0_10px_30px_rgba(15,23,42,0.12)]"
         style={{ background: activeScope.gradient }}
       >
         <div>
           <span className="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-semibold">
             {activeScope.label} · {month}
           </span>
-          <p className="text-xs text-white/80 mt-6">Disponible este mes</p>
-          <p className="text-4xl font-bold tabular-nums mt-1 tracking-tight">
+          <p className="text-xs text-white/80 mt-5">Disponible este mes</p>
+          <p className="text-3xl sm:text-4xl font-bold tabular-nums mt-1 tracking-tight">
             {formatEUR(totals.available)}
           </p>
           <p className="text-xs text-white/75 mt-2">
@@ -43,7 +43,7 @@ export default function DashboardView({ summary, fixedExpenses, expenses, active
       </div>
 
       {/* Right Area (2/3) */}
-      <div className="lg:col-span-8 space-y-5">
+      <div className="lg:col-span-8 min-w-0 space-y-4 sm:space-y-5">
         {/* Top: Cuotas con fecha fin */}
         <div className="soft-card p-5 space-y-4">
           <div className="flex items-center justify-between">

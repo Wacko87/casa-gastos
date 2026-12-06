@@ -1,10 +1,19 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
   body {
+    max-width: 100%;
+    overflow-x: hidden;
     background-color: #F2F4F8;
     color: #0F172A;
     font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  }
+
+  input,
+  select {
+    max-width: 100%;
+    min-width: 0;
   }
 }
 

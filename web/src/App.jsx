@@ -139,7 +139,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row pb-20 md:pb-0 bg-[#F2F4F8]">
+    <div className="min-h-screen flex flex-col md:flex-row pb-24 md:pb-0 bg-[#F2F4F8] overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-64 bg-white/90 backdrop-blur-md p-5 shrink-0 shadow-[4px_0_24px_rgba(15,23,42,0.03)]">
         <div className="flex items-center gap-3 mb-4">
@@ -218,29 +218,29 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
+      <main className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
         {/* Mobile Header */}
-        <div className="flex md:hidden items-center justify-between gap-2 mb-5">
+        <div className="flex md:hidden flex-wrap items-center justify-between gap-2 mb-4">
           <select
             value={activeListId || ''}
             onChange={(e) => setActiveListId(Number(e.target.value))}
-            className="px-3 py-1.5 rounded-2xl bg-white shadow-sm text-xs font-bold text-[#0F172A]"
+            className="min-w-0 flex-1 max-w-[160px] px-3 py-2 rounded-2xl bg-white shadow-sm text-xs font-bold text-[#0F172A] truncate"
           >
             {lists.map((l) => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
           </select>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setShowShare(true)} className="p-2 rounded-2xl bg-white shadow-sm text-[#0F172A]">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button onClick={() => setShowShare(true)} className="p-2 rounded-2xl bg-white shadow-sm text-[#0F172A]" aria-label="Compartir">
               <Users className="w-4 h-4" style={{ color: activeScope.accent }} />
             </button>
             <input
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
-              className="px-2.5 py-1.5 rounded-2xl bg-white shadow-sm text-xs font-medium"
+              className="w-[126px] px-2 py-1.5 rounded-2xl bg-white shadow-sm text-xs font-medium"
             />
-            <button onClick={handleLogout} className="p-2 rounded-2xl bg-white shadow-sm text-[#64748B]">
+            <button onClick={handleLogout} className="p-2 rounded-2xl bg-white shadow-sm text-[#64748B]" aria-label="Cerrar sesión">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
