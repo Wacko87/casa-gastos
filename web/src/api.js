@@ -32,6 +32,7 @@ export const api = {
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   login: (data) => request('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  deleteAccount: () => request('/auth/account', { method: 'DELETE' }),
   me: () => request('/auth/me'),
 
   createList: (data) => request('/lists', { method: 'POST', body: JSON.stringify(data) }),

@@ -115,6 +115,14 @@ export default function App() {
     setActiveListId(null);
   };
 
+  const handleDeleteAccount = async () => {
+    await api.deleteAccount();
+    setToken('');
+    setUser(null);
+    setLists([]);
+    setActiveListId(null);
+  };
+
   const handleAcceptInvite = async (id) => {
     await api.acceptInvitation(id);
     await refreshAuth();
@@ -297,7 +305,14 @@ export default function App() {
           <ExpensesView expenses={expenses} month={month} listId={activeListId} accent={activeScope.accent} onRefresh={loadAll} />
         )}
         {tab === 'settings' && (
-          <SettingsView incomes={incomes} month={month} listId={activeListId} accent={activeScope.accent} onRefresh={loadAll} />
+          <SettingsView
+            incomes={incomes}
+            month={month}
+            listId={activeListId}
+            accent={activeScope.accent}
+            onRefresh={loadAll}
+            onDeleteAccount={handleDeleteAccount}
+          />
         )}
       </main>
 

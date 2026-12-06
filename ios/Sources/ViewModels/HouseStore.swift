@@ -100,6 +100,21 @@ final class HouseStore {
         summary = nil
     }
 
+    func deleteAccount() async -> Bool {
+        do {
+            try await client.deleteAccount()
+            authToken = ""
+            currentUser = nil
+            lists = []
+            selectedListId = nil
+            summary = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func invite(email: String) async -> Bool {
         guard let listId = activeList?.id else { return false }
         do {

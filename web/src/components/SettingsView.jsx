@@ -3,10 +3,11 @@ import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { formatEUR } from '../constants';
 
-export default function SettingsView({ incomes, month, listId, accent = '#0A66C2', onRefresh }) {
+export default function SettingsView({ incomes, month, listId, accent = '#0A66C2', onRefresh, onDeleteAccount }) {
   const [incTitle, setIncTitle] = useState('');
   const [incAmount, setIncAmount] = useState('');
   const [incRecurring, setIncRecurring] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleAddIncome = async (e) => {
     e.preventDefault();
@@ -101,6 +102,41 @@ export default function SettingsView({ incomes, month, listId, accent = '#0A66C2
           ))}
         </div>
       </div>
+
+      {onDeleteAccount && (
+        <div className="soft-card p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#0F172A]">Zona de cuenta</h3>
+            <p className="text-xs text-[#64748B]">Elimina tu cuenta, tus sesiones y tus listas propias de forma permanente.</p>
+          </div>
+          {!confirmDelete ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="px-4 py-2 rounded-2xl bg-red-50 text-[#EF4444] text-xs font-semibold hover:bg-red-100 cursor-pointer"
+            >
+              Eliminar cuenta
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="px-3.5 py-2 rounded-2xl bg-[#F2F4F8] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={onDeleteAccount}
+                className="px-3.5 py-2 rounded-2xl bg-[#EF4444] text-white text-xs font-semibold cursor-pointer"
+              >
+                Confirmar borrado
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

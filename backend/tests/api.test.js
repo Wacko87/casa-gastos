@@ -127,6 +127,17 @@ test('Multi-user auth, shared lists, invitations, and security isolation', async
       headers: { Authorization: `Bearer ${regB.token}` }
     });
     assert.equal(delOwn.status, 204);
+
+    // User B deletes her account and token is invalidated
+    const delAcc = await fetch(`${baseUrl}/api/auth/account`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${regB.token}` }
+    });
+    assert.equal(delAcc.status, 204);
+    const meAfterDel = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regB.token}` }
+    });
+    assert.equal(meAfterDel.status, 401);
   } finally {
     server.close();
     db.close();

@@ -105,6 +105,10 @@ struct APIClient: Sendable {
         try await sendVoid("/auth/logout", method: "POST")
     }
 
+    func deleteAccount() async throws {
+        try await sendVoid("/auth/account", method: "DELETE")
+    }
+
     func fetchMe() async throws -> AuthResponse {
         try await send("/auth/me")
     }

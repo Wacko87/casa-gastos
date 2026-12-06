@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(HouseStore.self) private var store
     @State private var showingAddIncome = false
+    @State private var showingDeleteConfirm = false
 
     var body: some View {
         @Bindable var bindableStore = store
@@ -50,11 +51,35 @@ struct SettingsView: View {
                     Button("Cerrar sesión", role: .destructive) {
                         Task { await store.logout() }
                     }
+                    Button("Eliminar cuenta", role: .destructive) {
+                        showingDeleteConfirm = true
+                    }
+                }
+
+                Section("Información y Privacidad") {
+                    if let privacyURL = URL(string: "https://wacko87.github.io/casa-gastos/privacy.html") {
+                        Link("Política de Privacidad", destination: privacyURL)
+                    }
+                    if let supportURL = URL(string: "https://github.com/Wacko87/casa-gastos/issues") {
+                        Link("Soporte y Ayuda", destination: supportURL)
+                    }
                 }
             }
             .navigationTitle("Ajustes")
             .sheet(isPresented: $showingAddIncome) {
                 AddIncomeSheet()
+            }
+            .confirmationDialog(
+                "¿Eliminar tu cuenta permanentemente?",
+                isPresented: $showingDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Eliminar cuenta y datos", role: .destructive) {
+                    Task { _ = await store.deleteAccount() }
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("Se eliminarán tu usuario, tus sesiones y las listas de las que eres propietario.")
             }
         }
     }

@@ -295,6 +295,12 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     res.status(204).send();
   });
 
+  app.delete('/api/auth/account', requireAuth, (req, res) => {
+    db.prepare('DELETE FROM list_invitations WHERE invited_email = ?').run(req.user.email);
+    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    res.status(204).send();
+  });
+
   app.get('/api/auth/me', requireAuth, (req, res) => {
     const invitations = db
       .prepare(`
