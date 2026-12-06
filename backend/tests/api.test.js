@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeLoanMetrics, monthlyEquivalent } from '../src/calculations.js';
+import { createApp } from '../src/server.js';
+
+test('computeLoanMetrics calculates remaining months and amount from end_date', () => {
+  const ref = new Date(2026, 11, 6);
+  const metrics = computeLoanMetrics(
+    { amount: 300, billing_day: 10, start_date: '2025-12-10', end_date: '2027-02-10' },
+    ref
+  );
+  assert.equal(metrics.months_remaining, 3);
+  assert.equal(metrics.remaining_amount, 900);
+});
+
+test('monthlyEquivalent converts bimonthly and annual amounts', () => {
+  assert.equal(monthlyEquivalent(60, 'bimonthly'), 30);
+  assert.equal(monthlyEquivalent(300, 'quarterly'), 100);
+  assert.equal(monthlyEquivalent(120, 'annual'), 10);
+});
+
+test('computeLoanMetrics respects quarterly frequency', () => {
+  const ref = new Date(2026, 0, 1); // 2026-01-01
+  const metrics = computeLoanMetrics(
+    { amount: 300, billing_day: 15, frequency: 'quarterly', end_date: '2026-12-31' },
+    ref
+  );
+  // Jan 15, Apr 15, Jul 15, Oct 15 => 4 quarterly installments = 1200
+  assert.equal(metrics.months_remaining, 4);
+  assert.equal(metrics.remaining_amount, 1200);
+});
+
+test('Multi-user auth, shared lists, invitations, and security isolation', async () => {
+  const { app, db } = createApp({ dbPath: ':memory:', seed: false });
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Unauthenticated request rejected
+    const unauth = await fetch(`${baseUrl}/api/summary`);
+    assert.equal(unauth.status, 401);
+
+    // Register User A (Amigo)
+    const regA = await (await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Carlos', email: 'carlos@example.com', password: 'password123' })
+    })).json();
+    assert.ok(regA.token);
+    const casaList = regA.lists[0];
+    assert.equal(casaList.name, 'Casa');
+
+    // Register User B (Pareja)
+    const regB = await (await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Laura', email: 'laura@example.com', password: 'password123' })
+    })).json();
+    assert.ok(regB.token);
+
+    // User B cannot access User A's list before invite
+    const forbidden = await fetch(`${baseUrl}/api/summary?list_id=${casaList.id}`, {
+      headers: { Authorization: `Bearer ${regB.token}` }
+    });
+    assert.equal(forbidden.status, 403);
+
+    // User A invites User B by email
+    const invRes = await fetch(`${baseUrl}/api/lists/${casaList.id}/invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regA.token}`
+      },
+      body: JSON.stringify({ email: 'laura@example.com' })
+    });
+    assert.equal(invRes.status, 201);
+
+    // User B checks /me and accepts invitation
+    const meB = await (await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regB.token}` }
+    })).json();
+    assert.equal(meB.invitations.length, 1);
+
+    const acceptRes = await fetch(`${baseUrl}/api/invitations/${meB.invitations[0].id}/accept`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${regB.token}` }
+    });
+    assert.equal(acceptRes.status, 200);
+
+    // User A adds an expense; User B sees it in the shared list
+    await fetch(`${baseUrl}/api/expenses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regA.token}`
+      },
+      body: JSON.stringify({
+        list_id: casaList.id,
+        title: 'Compra conjunta',
+        amount: 65,
+        category: 'supermercado',
+        date: '2026-12-06'
+      })
+    });
+
+    const sumB = await (await fetch(`${baseUrl}/api/summary?month=2026-12&list_id=${casaList.id}`, {
+      headers: { Authorization: `Bearer ${regB.token}` }
+    })).json();
+    assert.equal(sumB.totals.variable, 65);
+
+    // Evil CORS origin rejected
+    const evilCors = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'https://evil.example.com' }
+    });
+    assert.equal(evilCors.status, 403);
+  } finally {
+    server.close();
+    db.close();
+  }
+});

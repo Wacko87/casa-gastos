@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CasaGastos — Control compartido de gastos</title>
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <style>
+      :root {
+        --bg: #f2f4f8;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --cobalt: #0a66c2;
+        --teal: #0d9488;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 48px 20px; }
+      .hero {
+        background: linear-gradient(145deg, #0a66c2 0%, #2563eb 100%);
+        color: #fff;
+        border-radius: 28px;
+        padding: 40px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 28px;
+        box-shadow: 0 12px 32px rgba(10, 102, 194, 0.22);
+      }
+      .hero img { width: 96px; height: 96px; border-radius: 24px; box-shadow: 0 8px 20px rgba(0,0,0,0.2); }
+      .hero h1 { margin: 0; font-size: 2rem; }
+      .hero p { margin: 8px 0 0; opacity: 0.9; max-width: 560px; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 18px;
+        margin-top: 28px;
+      }
+      .card {
+        background: var(--card);
+        border-radius: 22px;
+        padding: 24px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+      }
+      .card h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--cobalt); }
+      .card p { margin: 0; font-size: 0.94rem; color: var(--muted); }
+      footer {
+        margin-top: 40px;
+        text-align: center;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      footer a { color: var(--cobalt); text-decoration: none; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="hero">
+        <img src="./icon.png" alt="CasaGastos Icon" />
+        <div>
+          <h1>CasaGastos</h1>
+          <p>Control compartido de gastos del hogar, cuotas con fecha fin, recibos indefinidos y compras diarias para iOS y Web.</p>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Cuotas con fecha fin</h2>
+          <p>Calcula automáticamente cuántas cuotas y capital quedan por pagar de tu hipoteca o préstamos en frecuencia mensual, bimestral, trimestral o anual.</p>
+        </article>
+        <article class="card">
+          <h2>Recibos indefinidos</h2>
+          <p>Organiza suministros continuos (luz, agua, fibra, seguros) separados de tus préstamos con fecha de vencimiento.</p>
+        </article>
+        <article class="card">
+          <h2>Listas compartidas</h2>
+          <p>Crea espacios independientes (Casa, Invernadero, etc.) e invita a tu pareja o amigos por email o código para gestionar el mismo bote común.</p>
+        </article>
+      </section>
+
+      <footer>
+        <a href="./privacy.html">Política de Privacidad</a> ·
+        <a href="https://github.com/Wacko87/casa-gastos">Código en GitHub</a>
+      </footer>
+    </main>
+  </body>
+</html>
