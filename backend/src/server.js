@@ -163,9 +163,10 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   const getUserLists = (userId) => {
     const lists = db
       .prepare(`
-        SELECT l.id, l.name, l.kind, l.owner_id, l.invite_code, lm.role
+        SELECT l.id, l.name, l.kind, l.owner_id, o.name AS owner_name, l.invite_code, lm.role
         FROM expense_lists l
         JOIN list_members lm ON lm.list_id = l.id
+        JOIN users o ON o.id = l.owner_id
         WHERE lm.user_id = ?
         ORDER BY l.id ASC
       `)
@@ -402,6 +403,25 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     }
 
     db.prepare('DELETE FROM list_members WHERE list_id = ? AND user_id = ?').run(listId, targetUserId);
+    res.status(204).send();
+  });
+
+  app.delete('/api/lists/:id', requireAuth, (req, res) => {
+    const listId = parsePositiveId(req.params.id);
+    if (!listId) return res.status(400).json({ error: 'ID inválido' });
+
+    const list = db.prepare('SELECT * FROM expense_lists WHERE id = ?').get(listId);
+    if (!list) return res.status(404).json({ error: 'Lista no encontrada' });
+    if (list.owner_id !== req.user.id) {
+      return res.status(403).json({ error: 'Solo el propietario puede eliminar esta lista' });
+    }
+
+    const totalLists = db.prepare('SELECT COUNT(*) AS count FROM list_members WHERE user_id = ?').get(req.user.id).count;
+    if (totalLists <= 1) {
+      return res.status(400).json({ error: 'Debes conservar al menos una lista activa' });
+    }
+
+    db.prepare('DELETE FROM expense_lists WHERE id = ?').run(listId);
     res.status(204).send();
   });
 

@@ -61,6 +61,33 @@ struct ShareListSheet: View {
                     }
                 }
 
+                Section("Tus listas") {
+                    ForEach(store.lists) { list in
+                        let isOwner = list.ownerId == store.currentUser?.id
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(list.name).font(.body.weight(.semibold))
+                                Text(isOwner ? "Tuya" : "De \(list.ownerName ?? "invitado")")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if isOwner && store.lists.count > 1 {
+                                Button(role: .destructive) {
+                                    Task {
+                                        if await store.deleteList(id: list.id) {
+                                            statusMessage = "Lista eliminada."
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+
                 Section("Unirse con código") {
                     HStack {
                         TextField("Código (ej. A1B2C3D4)", text: $joinCode)

@@ -137,6 +137,20 @@ final class HouseStore {
         }
     }
 
+    func deleteList(id: Int) async -> Bool {
+        do {
+            try await client.deleteList(id: id)
+            if selectedListId == id {
+                selectedListId = nil
+            }
+            await restoreSession()
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     func acceptInvitation(id: Int) async {
         do {
             try await client.acceptInvitation(id: id)

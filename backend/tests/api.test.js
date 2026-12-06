@@ -114,6 +114,19 @@ test('Multi-user auth, shared lists, invitations, and security isolation', async
       headers: { Origin: 'https://evil.example.com' }
     });
     assert.equal(evilCors.status, 403);
+
+    // User B sees owner_name on shared list and can delete her own extra list
+    const meBAfter = await (await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regB.token}` }
+    })).json();
+    const sharedCasa = meBAfter.lists.find((l) => l.id === casaList.id);
+    assert.equal(sharedCasa.owner_name, 'Carlos');
+    const ownCasaB = meBAfter.lists.find((l) => l.owner_id === regB.user.id && l.name === 'Casa');
+    const delOwn = await fetch(`${baseUrl}/api/lists/${ownCasaB.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${regB.token}` }
+    });
+    assert.equal(delOwn.status, 204);
   } finally {
     server.close();
     db.close();

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Copy, Plus, UserPlus, Users, X } from 'lucide-react';
+import { Copy, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { api } from '../api';
 
-export default function ShareListModal({ activeList, onClose, onRefreshAuth }) {
+export default function ShareListModal({ activeList, lists = [], currentUserId, onClose, onRefreshAuth }) {
   const [inviteEmail, setInviteEmail] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [newListName, setNewListName] = useState('');
@@ -51,6 +51,18 @@ export default function ShareListModal({ activeList, onClose, onRefreshAuth }) {
     }
   };
 
+  const handleDeleteList = async (id) => {
+    setError('');
+    setMsg('');
+    try {
+      await api.deleteList(id);
+      await onRefreshAuth();
+      setMsg('Lista eliminada.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const copyCode = () => {
     navigator.clipboard?.writeText(activeList.invite_code);
     setMsg(`Código ${activeList.invite_code} copiado`);
@@ -76,7 +88,9 @@ export default function ShareListModal({ activeList, onClose, onRefreshAuth }) {
         {activeList && (
           <div className="soft-inner p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-[#64748B]">Lista actual: {activeList.name}</span>
+              <span className="text-xs font-bold uppercase text-[#64748B]">
+                Lista actual: {activeList.owner_id === currentUserId ? activeList.name : `${activeList.name} (de ${activeList.owner_name})`}
+              </span>
               <button
                 onClick={copyCode}
                 className="inline-flex items-center gap-1 text-xs font-bold text-[#0A66C2] cursor-pointer"
@@ -111,6 +125,36 @@ export default function ShareListModal({ activeList, onClose, onRefreshAuth }) {
             </form>
           </div>
         )}
+
+        {/* Manage Your Lists */}
+        <div className="soft-inner p-4 space-y-2">
+          <div className="text-xs font-bold uppercase text-[#64748B]">Tus listas</div>
+          <div className="space-y-1.5">
+            {lists.map((l) => {
+              const isOwner = l.owner_id === currentUserId;
+              return (
+                <div key={l.id} className="flex items-center justify-between px-3 py-2 rounded-xl bg-white text-xs">
+                  <div>
+                    <span className="font-bold text-[#0F172A]">{l.name}</span>{' '}
+                    <span className="text-[#64748B]">
+                      {isOwner ? '(Tuya)' : `(de ${l.owner_name || 'invitado'})`}
+                    </span>
+                  </div>
+                  {isOwner && lists.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteList(l.id)}
+                      className="p-1 text-[#64748B] hover:text-[#EF4444] cursor-pointer"
+                      title="Eliminar lista propia"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Join by Code */}
         <form onSubmit={handleJoin} className="soft-inner p-4 space-y-2">

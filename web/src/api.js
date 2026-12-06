@@ -35,6 +35,7 @@ export const api = {
   me: () => request('/auth/me'),
 
   createList: (data) => request('/lists', { method: 'POST', body: JSON.stringify(data) }),
+  deleteList: (id) => request(`/lists/${id}`, { method: 'DELETE' }),
   inviteToList: (listId, email) =>
     request(`/lists/${listId}/invite`, { method: 'POST', body: JSON.stringify({ email }) }),
   joinByCode: (invite_code) =>

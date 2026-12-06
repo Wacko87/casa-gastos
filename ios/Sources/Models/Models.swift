@@ -39,6 +39,7 @@ struct ExpenseList: Codable, Identifiable, Sendable, Hashable {
     let name: String
     let kind: String
     let ownerId: Int
+    let ownerName: String?
     let inviteCode: String
     let role: String?
     let members: [ListMemberInfo]?
@@ -46,6 +47,7 @@ struct ExpenseList: Codable, Identifiable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, kind, role, members
         case ownerId = "owner_id"
+        case ownerName = "owner_name"
         case inviteCode = "invite_code"
     }
 
@@ -54,6 +56,13 @@ struct ExpenseList: Codable, Identifiable, Sendable, Hashable {
 
     var appScope: AppScope {
         kind == "invernadero" ? .invernadero : .casa
+    }
+
+    func displayTitle(for currentUserId: Int?) -> String {
+        if let currentUserId, ownerId != currentUserId, let ownerName, !ownerName.isEmpty {
+            return "\(name) (de \(ownerName))"
+        }
+        return name
     }
 }
 

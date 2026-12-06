@@ -128,10 +128,15 @@ export default function App() {
     return <AuthView onAuthSuccess={(data) => applyAuthData(data)} />;
   }
 
+  const formatListLabel = (l) => {
+    if (!l) return 'Casa';
+    return l.owner_id === user.id ? l.name : `${l.name} (de ${l.owner_name || 'invitado'})`;
+  };
+
   const activeList = lists.find((l) => l.id === activeListId) || lists[0];
   const activeStyle = styleForKind(activeList?.kind);
   const activeScope = {
-    label: activeList?.name || 'Casa',
+    label: formatListLabel(activeList),
     accent: activeStyle.accent,
     gradient: activeStyle.gradient,
     subtitle: activeStyle.subtitle,
@@ -165,7 +170,7 @@ export default function App() {
           >
             {lists.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name} ({l.members?.length || 1})
+                {formatListLabel(l)} ({l.members?.length || 1})
               </option>
             ))}
           </select>
@@ -227,7 +232,7 @@ export default function App() {
             className="min-w-0 flex-1 max-w-[160px] px-3 py-2 rounded-2xl bg-white shadow-sm text-xs font-bold text-[#0F172A] truncate"
           >
             {lists.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
+              <option key={l.id} value={l.id}>{formatListLabel(l)}</option>
             ))}
           </select>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -318,6 +323,8 @@ export default function App() {
       {showShare && (
         <ShareListModal
           activeList={activeList}
+          lists={lists}
+          currentUserId={user.id}
           onClose={() => setShowShare(false)}
           onRefreshAuth={refreshAuth}
         />

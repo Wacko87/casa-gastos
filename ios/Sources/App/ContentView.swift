@@ -16,7 +16,7 @@ struct ContentView: View {
                         if !store.lists.isEmpty {
                             Picker("Lista", selection: $bindableStore.selectedListId) {
                                 ForEach(store.lists) { list in
-                                    Label(list.name, systemImage: list.appScope.systemImage)
+                                    Label(list.displayTitle(for: store.currentUser?.id), systemImage: list.appScope.systemImage)
                                         .tag(Optional(list.id))
                                 }
                             }

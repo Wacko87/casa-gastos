@@ -161,7 +161,7 @@ struct DashboardView: View {
                 .padding()
             }
             .background(AppTheme.softBackground)
-            .navigationTitle(store.activeList?.name ?? store.selectedScope.title)
+            .navigationTitle(store.activeList?.displayTitle(for: store.currentUser?.id) ?? store.selectedScope.title)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {

@@ -113,6 +113,10 @@ struct APIClient: Sendable {
         try await send("/lists", method: "POST", body: ["name": name, "kind": kind])
     }
 
+    func deleteList(id: Int) async throws {
+        try await sendVoid("/lists/\(id)", method: "DELETE")
+    }
+
     func inviteToList(listId: Int, email: String) async throws {
         try await sendVoid("/lists/\(listId)/invite", method: "POST", body: ["email": email])
     }
