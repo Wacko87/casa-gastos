@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Home, Landmark, LayoutDashboard, LogOut, Settings, ShoppingBag, Sprout, Users } from 'lucide-react';
-import { api, getToken, setToken } from './api';
+import { api } from './api';
 import AuthView from './components/AuthView';
 import ShareListModal from './components/ShareListModal';
 import DashboardView from './components/DashboardView';
@@ -59,16 +59,10 @@ export default function App() {
   }, []);
 
   const refreshAuth = useCallback(async () => {
-    if (!getToken()) {
-      setUser(null);
-      setAuthChecked(true);
-      return;
-    }
     try {
       const me = await api.me();
       applyAuthData(me);
     } catch {
-      setToken('');
       setUser(null);
     } finally {
       setAuthChecked(true);
@@ -95,7 +89,6 @@ export default function App() {
       setIncomes(inc);
     } catch (err) {
       if (err.status === 401) {
-        setToken('');
         setUser(null);
       } else {
         setError(err.message || 'No se pudo conectar con la API local');
@@ -109,7 +102,6 @@ export default function App() {
 
   const handleLogout = async () => {
     await api.logout().catch(() => {});
-    setToken('');
     setUser(null);
     setLists([]);
     setActiveListId(null);
@@ -117,7 +109,6 @@ export default function App() {
 
   const handleDeleteAccount = async () => {
     await api.deleteAccount();
-    setToken('');
     setUser(null);
     setLists([]);
     setActiveListId(null);

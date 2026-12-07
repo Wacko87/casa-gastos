@@ -1,23 +1,16 @@
 const API_BASE = '/api';
 
-export function getToken() {
-  return localStorage.getItem('casagastos_token') || '';
-}
-
-export function setToken(token) {
-  if (token) localStorage.setItem('casagastos_token', token);
-  else localStorage.removeItem('casagastos_token');
-}
-
 async function request(path, options = {}) {
-  const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers
   };
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    headers
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Error de red' }));
     const error = new Error(err.error || `HTTP ${res.status}`);

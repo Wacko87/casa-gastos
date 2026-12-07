@@ -138,6 +138,50 @@ test('Multi-user auth, shared lists, invitations, and security isolation', async
       headers: { Authorization: `Bearer ${regB.token}` }
     });
     assert.equal(meAfterDel.status, 401);
+
+    // HttpOnly cookie auth + single-use password reset
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'carlos@example.com', password: 'password123' })
+    });
+    const setCookie = loginRes.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('cg_session='));
+    assert.ok(setCookie.includes('HttpOnly'));
+    const cookiePair = setCookie.split(';')[0];
+
+    const meCookie = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookiePair }
+    });
+    assert.equal(meCookie.status, 200);
+
+    const forgot = await (await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'carlos@example.com' })
+    })).json();
+    assert.ok(forgot.reset_token);
+
+    const resetOk = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: forgot.reset_token, new_password: 'newpassword456' })
+    });
+    assert.equal(resetOk.status, 200);
+
+    // Reusing reset token fails
+    const resetReuse = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: forgot.reset_token, new_password: 'anotherpassword' })
+    });
+    assert.equal(resetReuse.status, 400);
+
+    // Old session invalidated after password reset
+    const oldSessionAfterReset = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookiePair }
+    });
+    assert.equal(oldSessionAfterReset.status, 401);
   } finally {
     server.close();
     db.close();

@@ -33,11 +33,30 @@ const DEFAULT_CORS_ORIGINS = new Set([
   'http://127.0.0.1:5173'
 ]);
 
+function logSecurityEvent(event, req, extra = {}) {
+  console.warn(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      level: 'warn',
+      event,
+      ip: req?.ip || 'unknown',
+      method: req?.method,
+      path: req?.originalUrl,
+      ...extra
+    })
+  );
+}
+
 function createRateLimiter({ windowMs = 60_000, max = 240 } = {}) {
   const hits = new Map();
   return (req, res, next) => {
     const key = req.ip || 'local';
     const now = Date.now();
+    if (hits.size > 1000) {
+      for (const [k, v] of hits.entries()) {
+        if (now > v.resetAt) hits.delete(k);
+      }
+    }
     const entry = hits.get(key);
     if (!entry || now > entry.resetAt) {
       hits.set(key, { count: 1, resetAt: now + windowMs });
@@ -45,10 +64,37 @@ function createRateLimiter({ windowMs = 60_000, max = 240 } = {}) {
     }
     entry.count += 1;
     if (entry.count > max) {
+      logSecurityEvent('rate_limit_exceeded', req, { max });
       return res.status(429).json({ error: 'Demasiadas peticiones. Inténtalo en un minuto.' });
     }
     return next();
   };
+}
+
+function parseSessionCookie(cookieHeader) {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return '';
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === 'cg_session') return decodeURIComponent(rest.join('='));
+  }
+  return '';
+}
+
+function setSessionCookie(req, res, token) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const attrs = [
+    `cg_session=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${30 * 24 * 60 * 60}`
+  ];
+  if (isHttps) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', 'cg_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
 }
 
 function clampString(val, maxLen) {
@@ -88,16 +134,20 @@ function validateOptionalISODate(val, fieldName) {
 
 export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, '../data/casagastos.db'), seed = true } = {}) {
   const db = initDatabase(dbPath);
-  if (seed) {
+  if (seed && (process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO === 'true')) {
     seedDemoData(db);
   }
 
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self';"
@@ -111,6 +161,7 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
 
   app.use(
     cors({
+      credentials: true,
       origin(origin, callback) {
         if (!origin || allowedOrigins.has(origin)) {
           return callback(null, true);
@@ -123,6 +174,8 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   const strictAuthLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
   app.use('/api/auth/login', strictAuthLimiter);
   app.use('/api/auth/register', strictAuthLimiter);
+  app.use('/api/auth/forgot-password', strictAuthLimiter);
+  app.use('/api/auth/reset-password', strictAuthLimiter);
   app.use('/api/lists/join', strictAuthLimiter);
   app.use(express.json({ limit: '64kb' }));
 
@@ -138,8 +191,10 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
 
   const requireAuth = (req, res, next) => {
     const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const token = bearerToken || parseSessionCookie(req.headers.cookie);
     if (!token) {
+      logSecurityEvent('auth_missing', req);
       return res.status(401).json({ error: 'Sesión requerida. Inicia sesión para continuar.' });
     }
     const row = db
@@ -153,6 +208,7 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
 
     if (!row || new Date(row.expires_at).getTime() < Date.now()) {
       if (row) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      logSecurityEvent('auth_invalid_or_expired', req);
       return res.status(401).json({ error: 'Sesión caducada o inválida' });
     }
     req.user = { id: row.id, name: row.name, email: row.email };
@@ -228,10 +284,25 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   });
 
   // Auth
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     const name = clampString(req.body?.name, 80);
     const email = clampString(req.body?.email, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (process.env.TURNSTILE_SECRET_KEY) {
+      const cfToken = clampString(req.body?.cf_turnstile_token, 2048);
+      if (!cfToken) return res.status(400).json({ error: 'Verificación anti-bots requerida' });
+      const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: cfToken })
+      });
+      const verifyJson = await verifyRes.json().catch(() => ({}));
+      if (!verifyJson.success) {
+        logSecurityEvent('turnstile_failed', req, { email });
+        return res.status(403).json({ error: 'Verificación anti-bots fallida' });
+      }
+    }
 
     if (!name) return res.status(400).json({ error: 'El nombre es obligatorio' });
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -253,6 +324,7 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     createDefaultListsForUser(db, userId);
 
     const token = createSession(userId);
+    setSessionCookie(req, res, token);
     res.status(201).json({
       token,
       user: { id: userId, name, email },
@@ -267,10 +339,12 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
 
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user || !verifyPassword(password, user.password_hash)) {
+      logSecurityEvent('login_failed', req, { email });
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
 
     const token = createSession(user.id);
+    setSessionCookie(req, res, token);
     const invitations = db
       .prepare(`
         SELECT i.id, i.list_id, l.name AS list_name, l.kind AS list_kind, u.name AS invited_by_name, i.created_at
@@ -290,14 +364,50 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     });
   });
 
+  app.post('/api/auth/forgot-password', (req, res) => {
+    const email = clampString(req.body?.email, 120).toLowerCase();
+    const user = email ? db.prepare('SELECT id FROM users WHERE email = ?').get(email) : null;
+    if (user) {
+      const rawToken = crypto.randomBytes(24).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(tokenHash, user.id, expiresAt);
+      logSecurityEvent('password_reset_requested', req, { userId: user.id });
+      if (process.env.NODE_ENV !== 'production') {
+        return res.json({ message: 'Si el email existe, se ha generado el código de recuperación', reset_token: rawToken });
+      }
+    }
+    res.json({ message: 'Si el email existe, se ha generado el código de recuperación' });
+  });
+
+  app.post('/api/auth/reset-password', (req, res) => {
+    const rawToken = clampString(req.body?.token, 128);
+    const newPassword = typeof req.body?.new_password === 'string' ? req.body.new_password : '';
+    if (!rawToken || newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'Token inválido o contraseña menor de 6 caracteres' });
+    }
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const row = db.prepare('SELECT * FROM password_resets WHERE token_hash = ? AND used = 0').get(tokenHash);
+    if (!row || new Date(row.expires_at).getTime() < Date.now()) {
+      logSecurityEvent('password_reset_invalid', req);
+      return res.status(400).json({ error: 'Token de recuperación inválido o caducado' });
+    }
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), row.user_id);
+    db.prepare('UPDATE password_resets SET used = 1 WHERE token_hash = ?').run(tokenHash);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+    res.json({ message: 'Contraseña actualizada correctamente' });
+  });
+
   app.post('/api/auth/logout', requireAuth, (req, res) => {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(req.sessionToken);
+    clearSessionCookie(res);
     res.status(204).send();
   });
 
   app.delete('/api/auth/account', requireAuth, (req, res) => {
     db.prepare('DELETE FROM list_invitations WHERE invited_email = ?').run(req.user.email);
     db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    clearSessionCookie(res);
     res.status(204).send();
   });
 
@@ -813,8 +923,9 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   }
 
   // Global error handler
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const status = err?.status || (err?.type === 'entity.parse.failed' ? 400 : 500);
+    if (status === 403) logSecurityEvent('forbidden_or_cors', req, { error: err?.message });
     const message = status >= 500 ? 'Error interno del servidor' : (err?.message || 'Solicitud inválida');
     res.status(status).json({ error: message });
   });

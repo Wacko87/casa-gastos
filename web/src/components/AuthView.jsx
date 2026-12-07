@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, setToken } from '../api';
+import { api } from '../api';
 
 export default function AuthView({ onAuthSuccess }) {
   const [mode, setMode] = useState('login');
@@ -18,7 +18,6 @@ export default function AuthView({ onAuthSuccess }) {
         mode === 'register'
           ? await api.register({ name, email, password })
           : await api.login({ email, password });
-      setToken(res.token);
       onAuthSuccess(res);
     } catch (err) {
       setError(err.message);
