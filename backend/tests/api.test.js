@@ -182,6 +182,18 @@ test('Multi-user auth, shared lists, invitations, and security isolation', async
       headers: { Cookie: cookiePair }
     });
     assert.equal(oldSessionAfterReset.status, 401);
+
+    // Unknown API route returns 404 JSON
+    const unknownApi = await fetch(`${baseUrl}/api/does-not-exist`);
+    assert.equal(unknownApi.status, 404);
+
+    // Honeypot triggers 400 on register
+    const spamReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Bot', email: 'bot@example.com', password: 'password123', website: 'http://spam' })
+    });
+    assert.equal(spamReg.status, 400);
   } finally {
     server.close();
     db.close();

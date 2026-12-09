@@ -119,6 +119,25 @@ export default function App() {
     await refreshAuth();
   };
 
+  if (window.location.pathname !== '/') {
+    return (
+      <div className="min-h-screen bg-[#F2F4F8] flex items-center justify-center p-4">
+        <div className="soft-card max-w-md w-full p-7 text-center space-y-4">
+          <div className="text-4xl font-bold text-[#0A66C2]">404</div>
+          <h1 className="text-lg font-bold text-[#0F172A]">Página no encontrada</h1>
+          <p className="text-sm text-[#64748B]">La ruta que buscas no existe en CasaGastos.</p>
+          <a
+            href="/"
+            className="inline-block px-5 py-2.5 rounded-2xl text-white text-sm font-semibold"
+            style={{ background: 'linear-gradient(145deg, #0A66C2 0%, #2563EB 100%)' }}
+          >
+            Volver al inicio
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   if (!authChecked) {
     return <div className="min-h-screen bg-[#F2F4F8] flex items-center justify-center text-sm text-[#64748B]">Cargando...</div>;
   }

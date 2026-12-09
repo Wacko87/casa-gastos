@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://wacko87.github.io/casa-gastos/sitemap.xml

@@ -285,6 +285,10 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
 
   // Auth
   app.post('/api/auth/register', async (req, res) => {
+    if (req.body?.website) {
+      logSecurityEvent('honeypot_triggered', req);
+      return res.status(400).json({ error: 'Solicitud rechazada' });
+    }
     const name = clampString(req.body?.name, 80);
     const email = clampString(req.body?.email, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -913,12 +917,17 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     });
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Ruta de API no encontrada' });
+  });
+
   // Serve built web frontend if present
   const webDist = path.join(__dirname, '../../web/dist');
   if (fs.existsSync(webDist)) {
     app.use(express.static(webDist));
-    app.get(/^(?!\/api).*/, (_req, res) => {
-      res.sendFile(path.join(webDist, 'index.html'));
+    app.get(/^(?!\/api).*/, (req, res) => {
+      const status = req.path === '/' ? 200 : 404;
+      res.status(status).sendFile(path.join(webDist, 'index.html'));
     });
   }
 
