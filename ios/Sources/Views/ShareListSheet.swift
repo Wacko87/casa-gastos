@@ -36,7 +36,7 @@ struct ShareListSheet: View {
                                 HStack {
                                     Text(m.name)
                                     Spacer()
-                                    Text(m.email)
+                                    Text(m.email ?? m.role)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

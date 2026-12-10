@@ -199,3 +199,127 @@ test('Multi-user auth, shared lists, invitations, and security isolation', async
     db.close();
   }
 });
+
+async function startTestApp() {
+  const { app, db } = createApp({ dbPath: ':memory:', seed: false });
+  const server = app.listen(0);
+  const { port } = server.address();
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    close: () => {
+      server.close();
+      db.close();
+    }
+  };
+}
+
+test('Security: shared list members never expose other users emails', async () => {
+  const { baseUrl, close } = await startTestApp();
+  try {
+    const reg = await (await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Carlos', email: 'carlos@example.com', password: 'password123' })
+    })).json();
+    assert.ok(reg.token);
+
+    const lists = await (await fetch(`${baseUrl}/api/lists`, {
+      headers: { Authorization: `Bearer ${reg.token}` }
+    })).json();
+    const casa = lists.find((l) => l.name === 'Casa');
+    assert.ok(casa.members.length >= 1);
+    for (const member of casa.members) {
+      assert.equal(Object.prototype.hasOwnProperty.call(member, 'email'), false);
+      assert.ok(member.name);
+      assert.ok(member.role);
+    }
+  } finally {
+    close();
+  }
+});
+
+test('Security: account is locked with 429 after 5 consecutive failed logins', async () => {
+  const { baseUrl, close } = await startTestApp();
+  try {
+    await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Victima', email: 'victima@example.com', password: 'password123' })
+    });
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'victima@example.com', password: 'wrong-password' })
+      });
+      assert.equal(res.status, 401, `intento ${attempt} debe ser 401`);
+    }
+
+    const locked = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'victima@example.com', password: 'wrong-password' })
+    });
+    assert.equal(locked.status, 429);
+
+    // Even the correct password stays blocked during the lockout window
+    const correctWhileLocked = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'victima@example.com', password: 'password123' })
+    });
+    assert.equal(correctWhileLocked.status, 429);
+  } finally {
+    close();
+  }
+});
+
+test('Security: cross-site cookie mutations are blocked with 403 (CSRF)', async () => {
+  const { baseUrl, close } = await startTestApp();
+  try {
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Carlos', email: 'carlos@example.com', password: 'password123' })
+    });
+    const setCookie = regRes.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('cg_session='));
+    const cookiePair = setCookie.split(';')[0];
+
+    const blocked = await fetch(`${baseUrl}/api/lists`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookiePair,
+        'Sec-Fetch-Site': 'cross-site'
+      },
+      body: JSON.stringify({ name: 'Lista CSRF', kind: 'otro' })
+    });
+    assert.equal(blocked.status, 403);
+
+    const blockedOrigin = await fetch(`${baseUrl}/api/lists`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookiePair,
+        Origin: 'https://evil.example.com'
+      },
+      body: JSON.stringify({ name: 'Lista CSRF origin', kind: 'otro' })
+    });
+    assert.equal(blockedOrigin.status, 403);
+
+    const sameOrigin = await fetch(`${baseUrl}/api/lists`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookiePair,
+        'Sec-Fetch-Site': 'same-origin'
+      },
+      body: JSON.stringify({ name: 'Lista legítima', kind: 'otro' })
+    });
+    assert.equal(sameOrigin.status, 201);
+  } finally {
+    close();
+  }
+});

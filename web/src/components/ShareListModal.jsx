@@ -102,7 +102,7 @@ export default function ShareListModal({ activeList, lists = [], currentUserId, 
             <div className="flex flex-wrap gap-1.5">
               {(activeList.members || []).map((m) => (
                 <span key={m.id} className="px-2.5 py-1 rounded-full bg-white text-xs font-semibold text-[#0F172A] shadow-2xs">
-                  {m.name} ({m.email})
+                  {m.name}
                 </span>
               ))}
             </div>

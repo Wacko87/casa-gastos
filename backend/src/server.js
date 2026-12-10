@@ -71,6 +71,28 @@ function createRateLimiter({ windowMs = 60_000, max = 240 } = {}) {
   };
 }
 
+async function verifyTurnstileIfEnabled(req, res) {
+  if (!process.env.TURNSTILE_SECRET_KEY) return true;
+  const email = clampString(req.body?.email, 120).toLowerCase();
+  const cfToken = clampString(req.body?.cf_turnstile_token, 2048);
+  if (!cfToken) {
+    res.status(400).json({ error: 'Verificación anti-bots requerida' });
+    return false;
+  }
+  const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: cfToken })
+  });
+  const verifyJson = await verifyRes.json().catch(() => ({}));
+  if (!verifyJson.success) {
+    logSecurityEvent('turnstile_failed', req, { email });
+    res.status(403).json({ error: 'Verificación anti-bots fallida' });
+    return false;
+  }
+  return true;
+}
+
 function parseSessionCookie(cookieHeader) {
   if (!cookieHeader || typeof cookieHeader !== 'string') return '';
   for (const part of cookieHeader.split(';')) {
@@ -182,6 +204,16 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   // Prune expired sessions on startup
   db.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')").run();
 
+  const loginFailures = new Map();
+  const LOGIN_MAX_FAILURES = 5;
+  const LOGIN_LOCK_MS = 15 * 60 * 1000;
+  const pruneLoginFailures = (now) => {
+    if (loginFailures.size <= 1000) return;
+    for (const [key, entry] of loginFailures.entries()) {
+      if (entry.lockedUntil && now > entry.lockedUntil) loginFailures.delete(key);
+    }
+  };
+
   const createSession = (userId) => {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -192,7 +224,19 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
   const requireAuth = (req, res, next) => {
     const authHeader = req.headers.authorization || '';
     const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const token = bearerToken || parseSessionCookie(req.headers.cookie);
+    const cookieToken = parseSessionCookie(req.headers.cookie);
+
+    // CSRF: cookie-authenticated mutations must be same-origin (Bearer tokens are exempt)
+    if (!bearerToken && cookieToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      const fetchSite = req.headers['sec-fetch-site'];
+      const origin = req.headers.origin;
+      if (fetchSite === 'cross-site' || (origin && !allowedOrigins.has(origin))) {
+        logSecurityEvent('csrf_blocked', req);
+        return res.status(403).json({ error: 'Petición bloqueada por protección CSRF' });
+      }
+    }
+
+    const token = bearerToken || cookieToken;
     if (!token) {
       logSecurityEvent('auth_missing', req);
       return res.status(401).json({ error: 'Sesión requerida. Inicia sesión para continuar.' });
@@ -229,7 +273,7 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
       .all(userId);
 
     const getMembersStmt = db.prepare(`
-      SELECT u.id, u.name, u.email, lm.role
+      SELECT u.id, u.name, lm.role
       FROM list_members lm
       JOIN users u ON u.id = lm.user_id
       WHERE lm.list_id = ?
@@ -293,20 +337,7 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     const email = clampString(req.body?.email, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (process.env.TURNSTILE_SECRET_KEY) {
-      const cfToken = clampString(req.body?.cf_turnstile_token, 2048);
-      if (!cfToken) return res.status(400).json({ error: 'Verificación anti-bots requerida' });
-      const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: cfToken })
-      });
-      const verifyJson = await verifyRes.json().catch(() => ({}));
-      if (!verifyJson.success) {
-        logSecurityEvent('turnstile_failed', req, { email });
-        return res.status(403).json({ error: 'Verificación anti-bots fallida' });
-      }
-    }
+    if (!(await verifyTurnstileIfEnabled(req, res))) return;
 
     if (!name) return res.status(400).json({ error: 'El nombre es obligatorio' });
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -337,15 +368,34 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const email = clampString(req.body?.email, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
+    const now = Date.now();
+    pruneLoginFailures(now);
+    const failure = loginFailures.get(email);
+    if (failure?.lockedUntil && failure.lockedUntil > now) {
+      logSecurityEvent('account_locked', req, { email });
+      return res.status(429).json({ error: 'Cuenta bloqueada temporalmente por intentos fallidos. Inténtalo en 15 minutos.' });
+    }
+    if (failure?.lockedUntil && failure.lockedUntil <= now) loginFailures.delete(email);
+
+    if (!(await verifyTurnstileIfEnabled(req, res))) return;
+
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user || !verifyPassword(password, user.password_hash)) {
+      const count = (failure?.count || 0) + 1;
+      if (count >= LOGIN_MAX_FAILURES) {
+        loginFailures.set(email, { count: 0, lockedUntil: now + LOGIN_LOCK_MS });
+        logSecurityEvent('account_locked', req, { email });
+        return res.status(429).json({ error: 'Cuenta bloqueada temporalmente por intentos fallidos. Inténtalo en 15 minutos.' });
+      }
+      loginFailures.set(email, { count, lockedUntil: 0 });
       logSecurityEvent('login_failed', req, { email });
       return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     }
+    loginFailures.delete(email);
 
     const token = createSession(user.id);
     setSessionCookie(req, res, token);
@@ -368,7 +418,8 @@ export function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname,
     });
   });
 
-  app.post('/api/auth/forgot-password', (req, res) => {
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    if (!(await verifyTurnstileIfEnabled(req, res))) return;
     const email = clampString(req.body?.email, 120).toLowerCase();
     const user = email ? db.prepare('SELECT id FROM users WHERE email = ?').get(email) : null;
     if (user) {

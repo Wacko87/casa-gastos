@@ -30,7 +30,7 @@ struct UserProfile: Codable, Identifiable, Sendable {
 struct ListMemberInfo: Codable, Identifiable, Sendable {
     let id: Int
     let name: String
-    let email: String
+    let email: String?
     let role: String
 }
 
